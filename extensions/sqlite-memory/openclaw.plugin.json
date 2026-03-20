@@ -1,0 +1,15 @@
+{
+  "id": "sqlite-memory",
+  "name": "SQLite Long-Tern Memory",
+  "description": "Stores all conversations and tasks in a local SQLite DB with MCP access.",
+  "version": "1.0.0",
+  "entry": "src/index.ts",
+  "kind": "memory",
+  "configSchema": {
+    "jsonSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    }
+  }
+}
