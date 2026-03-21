@@ -1,7 +1,10 @@
 import { Type } from "@sinclair/typebox";
 import { formatCliCommand } from "../../cli/command-format.js";
 import type { OpenClawConfig } from "../../config/config.js";
-import { normalizeResolvedSecretInputString } from "../../config/types.secrets.js";
+import {
+  normalizeResolvedSecretInputString,
+  normalizeSecretInputString,
+} from "../../config/types.secrets.js";
 import { logVerbose } from "../../globals.js";
 import type { RuntimeWebSearchMetadata } from "../../secrets/runtime-web-tools.types.js";
 import { wrapWebContent } from "../../security/external-content.js";
@@ -22,9 +25,9 @@ import {
   writeCache,
 } from "./web-shared.js";
 
-const SEARCH_PROVIDERS = ["brave", "gemini", "grok", "kimi", "perplexity"] as const;
+const SEARCH_PROVIDERS = ["brave", "gemini", "grok", "kimi", "perplexity", "searxng"] as const;
 type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
-const DEFAULT_SEARCH_COUNT = 5;
+const DEFAULT_SEARCH_COUNT = 6;
 const MAX_SEARCH_COUNT = 10;
 
 const BRAVE_SEARCH_ENDPOINT = "https://api.search.brave.com/res/v1/web/search";
@@ -509,6 +512,10 @@ function extractGrokContent(data: GrokSearchResponse): {
   return { text, annotationCitations: [] };
 }
 
+type SearxngConfig = {
+  url?: string;
+};
+
 type GeminiConfig = {
   apiKey?: string;
   model?: string;
@@ -607,6 +614,14 @@ function missingSearchKeyPayload(provider: (typeof SEARCH_PROVIDERS)[number]) {
       docs: "https://docs.openclaw.ai/tools/web",
     };
   }
+  if (provider === "searxng") {
+    return {
+      error: "missing_searxng_url",
+      message:
+        "web_search (searxng) needs a SearXNG instance URL. Run `openclaw configure --section web` to store it, or set SEARXNG_URL in the Gateway environment.",
+      docs: "https://docs.openclaw.ai/tools/web",
+    };
+  }
   return {
     error: "missing_perplexity_api_key",
     message:
@@ -624,6 +639,16 @@ function resolveSearchProvider(search?: WebSearchConfig): (typeof SEARCH_PROVIDE
     search && "provider" in search && typeof search.provider === "string"
       ? search.provider.trim().toLowerCase()
       : "";
+  if (raw === "") {
+    const searxngConfig = resolveSearxngConfig(search);
+    if (resolveSearxngUrl(searxngConfig)) {
+      logVerbose(
+        'web_search: no provider configured, auto-detected "searxng" from available URL configuration',
+      );
+      return "searxng";
+    }
+  }
+
   if (raw === "brave") {
     return "brave";
   }
@@ -638,6 +663,9 @@ function resolveSearchProvider(search?: WebSearchConfig): (typeof SEARCH_PROVIDE
   }
   if (raw === "perplexity") {
     return "perplexity";
+  }
+  if (raw === "searxng") {
+    return "searxng";
   }
 
   // Auto-detect provider from available API keys (alphabetical order)
@@ -916,6 +944,28 @@ function resolveGeminiConfig(search?: WebSearchConfig): GeminiConfig {
     return {};
   }
   return gemini as GeminiConfig;
+}
+
+function resolveSearxngConfig(search?: WebSearchConfig): SearxngConfig {
+  if (!search || typeof search !== "object") {
+    return {} as SearxngConfig;
+  }
+
+  const searxng = "searxng" in search ? search.searxng : undefined;
+  if (!searxng || typeof searxng !== "object") {
+    return {} as SearxngConfig;
+  }
+  return searxng as SearxngConfig;
+}
+
+function resolveSearxngUrl(searxng?: SearxngConfig): string | undefined {
+  //! If type error happens use normalizeApiKey instead
+  const fromConfig = searxng?.url ? normalizeSecretInputString(searxng.url) : undefined;
+  if (fromConfig) {
+    return fromConfig;
+  }
+  const fromEnv = normalizeSecretInputString(process.env.SEARXNG_URL);
+  return fromEnv || undefined;
 }
 
 function resolveGeminiApiKey(gemini?: GeminiConfig): string | undefined {
@@ -1427,6 +1477,55 @@ function buildKimiToolResultContent(data: KimiSearchResponse): string {
   });
 }
 
+async function runSearxngSearch(params: {
+  query: string;
+  baseUrl: string;
+  timeoutSeconds: number;
+}): Promise<Array<{ title: string; url: string; description: string; siteName?: string }>> {
+  const targetUrl = new URL("/", params.baseUrl);
+  targetUrl.searchParams.set("q", params.query);
+  targetUrl.searchParams.set("format", "json");
+
+  let res: Response;
+
+  try {
+    res = await fetch(targetUrl.toString(), {
+      signal: AbortSignal.timeout(params.timeoutSeconds * 1000),
+      headers: { Accept: "application/json" },
+    });
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === "TimeoutError") {
+      throw new Error(`SearXNG search request timed out after ${params.timeoutSeconds} seconds.`, {
+        cause: err,
+      });
+    }
+    throw new Error(
+      `Failed to perform SearXNG search: ${err instanceof Error ? err.message : "Unknown error"}`,
+      { cause: err },
+    );
+  }
+
+  if (!res.ok) {
+    await throwWebSearchApiError(res, "SearXNG");
+  }
+
+  const data = (await res.json()) as {
+    results?: Array<{ title?: string; url?: string; content?: string }>;
+  };
+  if (!data.results) {
+    return [];
+  }
+
+  return data.results
+    .map((r) => ({
+      title: r.title || "No Title",
+      url: r.url || "",
+      description: r.content || "",
+      siteName: resolveSiteName(r.url) || undefined,
+    }))
+    .filter((r) => r.url !== "");
+}
+
 async function runKimiSearch(params: {
   query: string;
   apiKey: string;
@@ -1761,6 +1860,31 @@ async function runWebSearch(params: {
     return payload;
   }
 
+  if (params.provider === "searxng") {
+    const results = await runSearxngSearch({
+      query: params.query,
+      baseUrl: params.apiKey, //todo: Resolve `SEARXNG_URL` to apiKey
+      timeoutSeconds: params.timeoutSeconds,
+    });
+
+    const payload = {
+      query: params.query,
+      provider: params.provider,
+      count: results.length,
+      tookMs: Date.now() - start,
+      externalContent: {
+        untrusted: true,
+        source: "web_search",
+        provider: params.provider,
+        wrapped: true,
+      },
+      results,
+    };
+
+    writeCache(SEARCH_CACHE, cacheKey, payload, params.cacheTtlMs);
+    return payload;
+  }
+
   if (params.provider === "gemini") {
     const geminiResult = await runGeminiSearch({
       query: params.query,
@@ -1930,6 +2054,7 @@ export function createWebSearchTool(options?: {
   const geminiConfig = resolveGeminiConfig(search);
   const kimiConfig = resolveKimiConfig(search);
   const braveConfig = resolveBraveConfig(search);
+  const searxngConfig = resolveSearxngConfig(search);
   const braveMode = resolveBraveMode(braveConfig);
 
   const description =
@@ -1937,15 +2062,17 @@ export function createWebSearchTool(options?: {
       ? perplexitySchemaTransportHint === "chat_completions"
         ? "Search the web using Perplexity Sonar via Perplexity/OpenRouter chat completions. Returns AI-synthesized answers with citations from web-grounded search."
         : "Search the web using Perplexity. Runtime routing decides between native Search API and Sonar chat-completions compatibility. Structured filters are available on the native Search API path."
-      : provider === "grok"
-        ? "Search the web using xAI Grok. Returns AI-synthesized answers with citations from real-time web search."
-        : provider === "kimi"
-          ? "Search the web using Kimi by Moonshot. Returns AI-synthesized answers with citations from native $web_search."
-          : provider === "gemini"
-            ? "Search the web using Gemini with Google Search grounding. Returns AI-synthesized answers with citations from Google Search."
-            : braveMode === "llm-context"
-              ? "Search the web using Brave Search LLM Context API. Returns pre-extracted page content (text chunks, tables, code blocks) optimized for LLM grounding."
-              : "Search the web using Brave Search API. Supports region-specific and localized search via country and language parameters. Returns titles, URLs, and snippets for fast research.";
+      : provider === "searxng"
+        ? "Search the web using SearXNG. Returns results from multiple search engines aggregated in a privacy-respecting manner."
+        : provider === "grok"
+          ? "Search the web using xAI Grok. Returns AI-synthesized answers with citations from real-time web search."
+          : provider === "kimi"
+            ? "Search the web using Kimi by Moonshot. Returns AI-synthesized answers with citations from native $web_search."
+            : provider === "gemini"
+              ? "Search the web using Gemini with Google Search grounding. Returns AI-synthesized answers with citations from Google Search."
+              : braveMode === "llm-context"
+                ? "Search the web using Brave Search LLM Context API. Returns pre-extracted page content (text chunks, tables, code blocks) optimized for LLM grounding."
+                : "Search the web using Brave Search API. Supports region-specific and localized search via country and language parameters. Returns titles, URLs, and snippets for fast research.";
 
   return {
     label: "Web Search",
@@ -1969,7 +2096,9 @@ export function createWebSearchTool(options?: {
               ? resolveKimiApiKey(kimiConfig)
               : provider === "gemini"
                 ? resolveGeminiApiKey(geminiConfig)
-                : resolveSearchApiKey(search);
+                : provider === "searxng"
+                  ? resolveSearxngUrl(searxngConfig)
+                  : resolveSearchApiKey(search);
 
       if (!apiKey) {
         return jsonResult(missingSearchKeyPayload(provider));

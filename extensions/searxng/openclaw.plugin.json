@@ -1,0 +1,12 @@
+{
+  "id": "searxng",
+  "name": "SearxNG",
+  "publisher": "openclaw",
+  "description": "SearxNG is a free internet metasearch engine, which aggregates results from more than 70 search services. It is open source software, licensed under the GNU Affero General Public License Version 3 (AGPLv3).",
+  "categories": ["search"],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}

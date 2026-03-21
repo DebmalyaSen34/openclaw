@@ -41,6 +41,12 @@ vi.mock("../plugins/web-search-providers.js", () => {
         envVars: ["PERPLEXITY_API_KEY", "OPENROUTER_API_KEY"],
         getCredentialValue: getScoped("perplexity"),
       },
+      {
+        id: "searxng",
+        envVars: ["SEARXNG_URL"],
+        getCredentialValue: (search?: Record<string, unknown>) =>
+          (search?.searxng as { url?: unknown } | undefined)?.url,
+      },
     ],
   };
 });
@@ -105,6 +111,19 @@ describe("web search provider config", () => {
     expect(res.ok).toBe(true);
   });
 
+  it("accepts searxng provider and config", () => {
+    const res = validateConfigObject(
+      buildWebSearchProviderConfig({
+        enabled: true,
+        provider: "searxng",
+        providerConfig: {
+          url: "http://localhost:8080",
+        },
+      }),
+    );
+    expect(res.ok).toBe(true);
+  });
+
   it("accepts brave llm-context mode config", () => {
     const res = validateConfigObject(
       buildWebSearchProviderConfig({
@@ -146,6 +165,7 @@ describe("web search provider auto-detection", () => {
     delete process.env.XAI_API_KEY;
     delete process.env.KIMI_API_KEY;
     delete process.env.MOONSHOT_API_KEY;
+    delete process.env.SEARXNG_URL;
   });
 
   afterEach(() => {
@@ -200,6 +220,11 @@ describe("web search provider auto-detection", () => {
   it("auto-detects kimi when only MOONSHOT_API_KEY is set", () => {
     process.env.MOONSHOT_API_KEY = "test-moonshot-key"; // pragma: allowlist secret
     expect(resolveSearchProvider({})).toBe("kimi");
+  });
+
+  it("auto-detects searxng when only SEARXNG_URL is set", () => {
+    process.env.SEARXNG_URL = "http://localhost:8080";
+    expect(resolveSearchProvider({})).toBe("searxng");
   });
 
   it("follows alphabetical order — brave wins when multiple keys available", () => {
