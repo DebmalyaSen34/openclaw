@@ -25,15 +25,15 @@ function createStorageMock(): Storage {
 }
 
 function setTestLocation(params: { protocol: string; host: string; pathname: string }) {
-  if (typeof window !== "undefined" && window.history?.replaceState) {
-    window.history.replaceState({}, "", params.pathname);
-    return;
-  }
   vi.stubGlobal("location", {
     protocol: params.protocol,
     host: params.host,
     pathname: params.pathname,
   } as Location);
+  if (typeof window !== "undefined" && window.history?.replaceState) {
+    window.history.replaceState({}, "", params.pathname);
+    return;
+  }
 }
 
 function setControlUiBasePath(value: string | undefined) {
@@ -60,6 +60,38 @@ function setControlUiBasePath(value: string | undefined) {
 function expectedGatewayUrl(basePath: string): string {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   return `${proto}://${location.host}${basePath}`;
+}
+
+function readPersistedSettings() {
+  const candidates = Array.from({ length: localStorage.length }, (_, index) => ({
+    index,
+    key: localStorage.key(index),
+  }))
+    .filter((entry): entry is { index: number; key: string } => Boolean(entry.key))
+    .filter(
+      (entry) =>
+        entry.key === "openclaw.control.settings.v1" ||
+        entry.key.startsWith("openclaw.control.settings.v1:"),
+    )
+    .map((entry) => ({
+      ...entry,
+      parsed: JSON.parse(localStorage.getItem(entry.key) ?? "{}"),
+    }));
+  const selected = candidates.reduce<(typeof candidates)[number] | null>((best, candidate) => {
+    if (!best) {
+      return candidate;
+    }
+    const bestCount = Object.keys(best.parsed.sessionsByGateway ?? {}).length;
+    const candidateCount = Object.keys(candidate.parsed.sessionsByGateway ?? {}).length;
+    if (candidateCount > bestCount) {
+      return candidate;
+    }
+    if (candidateCount === bestCount && candidate.index > best.index) {
+      return candidate;
+    }
+    return best;
+  }, null) ?? { parsed: {} };
+  return selected.parsed;
 }
 
 describe("loadSettings default gateway URL derivation", () => {
@@ -124,10 +156,14 @@ describe("loadSettings default gateway URL derivation", () => {
       token: "",
       sessionKey: "agent",
     });
-    expect(JSON.parse(localStorage.getItem("openclaw.control.settings.v1") ?? "{}")).toEqual({
+    expect(readPersistedSettings()).toEqual({
       gatewayUrl: "wss://gateway.example:8443/openclaw",
       theme: "claw",
       themeMode: "system",
+      uiMode: "advanced",
+      uiDensity: "comfortable",
+      motionLevel: "full",
+      fontScale: "default",
       chatFocusMode: false,
       chatShowThinking: true,
       chatShowToolCalls: true,
@@ -251,10 +287,14 @@ describe("loadSettings default gateway URL derivation", () => {
       token: "memory-only-token",
     });
 
-    expect(JSON.parse(localStorage.getItem("openclaw.control.settings.v1") ?? "{}")).toEqual({
+    expect(readPersistedSettings()).toEqual({
       gatewayUrl: "wss://gateway.example:8443/openclaw",
       theme: "claw",
       themeMode: "system",
+      uiMode: "advanced",
+      uiDensity: "comfortable",
+      motionLevel: "full",
+      fontScale: "default",
       chatFocusMode: false,
       chatShowThinking: true,
       chatShowToolCalls: true,
@@ -339,7 +379,7 @@ describe("loadSettings default gateway URL derivation", () => {
       navGroupsCollapsed: {},
     });
 
-    expect(JSON.parse(localStorage.getItem("openclaw.control.settings.v1") ?? "{}")).toMatchObject({
+    expect(readPersistedSettings()).toMatchObject({
       theme: "dash",
       themeMode: "light",
       navWidth: 320,
@@ -390,7 +430,7 @@ describe("loadSettings default gateway URL derivation", () => {
     localStorage.setItem(
       "openclaw.control.settings.v1",
       JSON.stringify({
-        ...JSON.parse(localStorage.getItem("openclaw.control.settings.v1") ?? "{}"),
+        ...readPersistedSettings(),
         gatewayUrl: "wss://gateway-a.example:8443/openclaw",
       }),
     );
@@ -404,7 +444,7 @@ describe("loadSettings default gateway URL derivation", () => {
     localStorage.setItem(
       "openclaw.control.settings.v1",
       JSON.stringify({
-        ...JSON.parse(localStorage.getItem("openclaw.control.settings.v1") ?? "{}"),
+        ...readPersistedSettings(),
         gatewayUrl: "wss://gateway-b.example:8443/openclaw",
       }),
     );
@@ -443,7 +483,7 @@ describe("loadSettings default gateway URL derivation", () => {
       });
     }
 
-    const persisted = JSON.parse(localStorage.getItem("openclaw.control.settings.v1") ?? "{}");
+    const persisted = readPersistedSettings();
     const scopes = Object.keys(persisted.sessionsByGateway ?? {});
 
     expect(scopes).toHaveLength(10);

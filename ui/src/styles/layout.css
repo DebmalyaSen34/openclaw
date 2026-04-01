@@ -3,7 +3,7 @@
    =========================================== */
 
 .shell {
-  --shell-pad: 16px;
+  --shell-pad: var(--shell-density-pad, 16px);
   --shell-gap: 16px;
   --shell-nav-width: 258px;
   --shell-nav-rail-width: 78px;

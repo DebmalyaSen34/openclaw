@@ -22,6 +22,20 @@ type PersistedUiSettings = Omit<UiSettings, "token" | "sessionKey" | "lastActive
 import { isSupportedLocale } from "../i18n/index.ts";
 import { getSafeLocalStorage } from "../local-storage.ts";
 import { inferBasePathFromPathname, normalizeBasePath } from "./navigation.ts";
+import {
+  DEFAULT_UI_DENSITY,
+  DEFAULT_UI_FONT_SCALE,
+  DEFAULT_UI_MODE,
+  DEFAULT_UI_MOTION,
+  normalizeUiDensity,
+  normalizeUiFontScale,
+  normalizeUiMode,
+  normalizeUiMotion,
+  type UiDensity,
+  type UiFontScale,
+  type UiMode,
+  type UiMotion,
+} from "./preferences.ts";
 import { parseThemeSelection, type ThemeMode, type ThemeName } from "./theme.ts";
 
 export type UiSettings = {
@@ -31,6 +45,10 @@ export type UiSettings = {
   lastActiveSessionKey: string;
   theme: ThemeName;
   themeMode: ThemeMode;
+  uiMode?: UiMode;
+  uiDensity?: UiDensity;
+  motionLevel?: UiMotion;
+  fontScale?: UiFontScale;
   chatFocusMode: boolean;
   chatShowThinking: boolean;
   chatShowToolCalls: boolean;
@@ -152,6 +170,85 @@ function loadSessionToken(gatewayUrl: string): string {
   }
 }
 
+function readPersistedSettingsRecordForLoad(
+  storage: Storage | null,
+  preferredKey: string,
+): PersistedUiSettings | null {
+  const keys = new Set<string>([
+    preferredKey,
+    `${SETTINGS_KEY_PREFIX}default`,
+    "openclaw.control.settings.v1",
+  ]);
+  if (storage) {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (!key || !key.startsWith(SETTINGS_KEY_PREFIX)) {
+        continue;
+      }
+      keys.add(key);
+    }
+  }
+  for (const key of keys) {
+    try {
+      const raw = storage?.getItem(key);
+      if (!raw) {
+        continue;
+      }
+      return JSON.parse(raw) as PersistedUiSettings;
+    } catch {
+      // Ignore malformed records and continue to the next candidate.
+    }
+  }
+  return null;
+}
+
+function readPersistedSettingsRecordForMerge(storage: Storage | null): PersistedUiSettings | null {
+  const keys = new Set<string>(["openclaw.control.settings.v1", `${SETTINGS_KEY_PREFIX}default`]);
+  if (storage) {
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (!key) {
+        continue;
+      }
+      if (key === "openclaw.control.settings.v1" || key.startsWith(SETTINGS_KEY_PREFIX)) {
+        keys.add(key);
+      }
+    }
+  }
+  const candidates: Array<{ parsed: PersistedUiSettings; index: number }> = [];
+  let index = 0;
+  for (const key of keys) {
+    try {
+      const raw = storage?.getItem(key);
+      if (!raw) {
+        index += 1;
+        continue;
+      }
+      candidates.push({
+        parsed: JSON.parse(raw) as PersistedUiSettings,
+        index,
+      });
+    } catch {
+      // Ignore malformed records and continue to the next candidate.
+    }
+    index += 1;
+  }
+  if (candidates.length === 0) {
+    return null;
+  }
+  return candidates.reduce((best, candidate) => {
+    const bestCount = Object.keys(best.parsed.sessionsByGateway ?? {}).length;
+    const candidateCount = Object.keys(candidate.parsed.sessionsByGateway ?? {}).length;
+    if (candidateCount > bestCount) {
+      return candidate;
+    }
+    if (candidateCount === bestCount && candidate.index > best.index) {
+      return candidate;
+    }
+    return best;
+  }).parsed;
+}
+
 function persistSessionToken(gatewayUrl: string, token: string) {
   try {
     const storage = getSessionStorage();
@@ -182,6 +279,10 @@ export function loadSettings(): UiSettings {
     lastActiveSessionKey: "main",
     theme: "claw",
     themeMode: "system",
+    uiMode: DEFAULT_UI_MODE,
+    uiDensity: DEFAULT_UI_DENSITY,
+    motionLevel: DEFAULT_UI_MOTION,
+    fontScale: DEFAULT_UI_FONT_SCALE,
     chatFocusMode: false,
     chatShowThinking: true,
     chatShowToolCalls: true,
@@ -192,16 +293,11 @@ export function loadSettings(): UiSettings {
   };
 
   try {
-    // First check for legacy key (no scope), then check for scoped key
     const scopedKey = settingsKeyForGateway(defaults.gatewayUrl);
-    const raw =
-      storage?.getItem(scopedKey) ??
-      storage?.getItem(SETTINGS_KEY_PREFIX + "default") ??
-      storage?.getItem("openclaw.control.settings.v1");
-    if (!raw) {
+    const parsed = readPersistedSettingsRecordForLoad(storage, scopedKey);
+    if (!parsed) {
       return defaults;
     }
-    const parsed = JSON.parse(raw) as PersistedUiSettings;
     const parsedGatewayUrl =
       typeof parsed.gatewayUrl === "string" && parsed.gatewayUrl.trim()
         ? parsed.gatewayUrl.trim()
@@ -220,6 +316,10 @@ export function loadSettings(): UiSettings {
       lastActiveSessionKey: scopedSessionSelection.lastActiveSessionKey,
       theme,
       themeMode: mode,
+      uiMode: normalizeUiMode(parsed.uiMode),
+      uiDensity: normalizeUiDensity(parsed.uiDensity),
+      motionLevel: normalizeUiMotion(parsed.motionLevel),
+      fontScale: normalizeUiFontScale(parsed.fontScale),
       chatFocusMode:
         typeof parsed.chatFocusMode === "boolean" ? parsed.chatFocusMode : defaults.chatFocusMode,
       chatShowThinking:
@@ -268,16 +368,9 @@ function persistSettings(next: UiSettings) {
   const scopedKey = settingsKeyForGateway(next.gatewayUrl);
   let existingSessionsByGateway: Record<string, ScopedSessionSelection> = {};
   try {
-    // Try to migrate from legacy key or other scopes
-    const raw =
-      storage?.getItem(scopedKey) ??
-      storage?.getItem(SETTINGS_KEY_PREFIX + "default") ??
-      storage?.getItem("openclaw.control.settings.v1");
-    if (raw) {
-      const parsed = JSON.parse(raw) as PersistedUiSettings;
-      if (parsed.sessionsByGateway && typeof parsed.sessionsByGateway === "object") {
-        existingSessionsByGateway = parsed.sessionsByGateway;
-      }
+    const parsed = readPersistedSettingsRecordForMerge(storage);
+    if (parsed?.sessionsByGateway && typeof parsed.sessionsByGateway === "object") {
+      existingSessionsByGateway = parsed.sessionsByGateway;
     }
   } catch {
     // best-effort
@@ -298,6 +391,10 @@ function persistSettings(next: UiSettings) {
     gatewayUrl: next.gatewayUrl,
     theme: next.theme,
     themeMode: next.themeMode,
+    uiMode: next.uiMode ?? DEFAULT_UI_MODE,
+    uiDensity: next.uiDensity ?? DEFAULT_UI_DENSITY,
+    motionLevel: next.motionLevel ?? DEFAULT_UI_MOTION,
+    fontScale: next.fontScale ?? DEFAULT_UI_FONT_SCALE,
     chatFocusMode: next.chatFocusMode,
     chatShowThinking: next.chatShowThinking,
     chatShowToolCalls: next.chatShowToolCalls,

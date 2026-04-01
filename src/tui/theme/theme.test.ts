@@ -118,6 +118,18 @@ describe("light background detection", () => {
     expect(mod.lightMode).toBe(false);
   });
 
+  it("selects the paper palette family from OPENCLAW_THEME", async () => {
+    const mod = await importThemeWithEnv({ OPENCLAW_THEME: "paper" });
+    expect(mod.lightMode).toBe(false);
+    expect(mod.palette.accent).toBe(mod.paperDarkPalette.accent);
+  });
+
+  it("selects the contrast light palette family from OPENCLAW_THEME", async () => {
+    const mod = await importThemeWithEnv({ OPENCLAW_THEME: "contrast-light" });
+    expect(mod.lightMode).toBe(true);
+    expect(mod.palette.accent).toBe(mod.contrastLightPalette.accent);
+  });
+
   it("treats OPENCLAW_THEME case-insensitively", async () => {
     const mod = await importThemeWithEnv({ OPENCLAW_THEME: "LiGhT" });
     expect(mod.lightMode).toBe(true);

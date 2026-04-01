@@ -1,5 +1,6 @@
 import { t } from "../i18n/index.ts";
 import type { IconName } from "./icons.js";
+import { DEFAULT_UI_MODE, type UiMode } from "./preferences.ts";
 
 export const TAB_GROUPS = [
   { label: "chat", tabs: ["chat"] },
@@ -42,6 +43,29 @@ export type Tab =
   | "aiAgents"
   | "debug"
   | "logs";
+
+const SIMPLE_TABS = new Set<Tab>([
+  "chat",
+  "overview",
+  "channels",
+  "sessions",
+  "cron",
+  "appearance",
+]);
+
+export function isTabVisible(tab: Tab, uiMode: UiMode = DEFAULT_UI_MODE): boolean {
+  return uiMode === "advanced" || SIMPLE_TABS.has(tab);
+}
+
+export function getTabGroups(uiMode: UiMode = DEFAULT_UI_MODE) {
+  if (uiMode === "advanced") {
+    return TAB_GROUPS;
+  }
+  return TAB_GROUPS.map((group) => ({
+    ...group,
+    tabs: group.tabs.filter((tab) => SIMPLE_TABS.has(tab as Tab)),
+  })).filter((group) => group.tabs.length > 0);
+}
 
 const TAB_PATHS: Record<Tab, string> = {
   agents: "/agents",

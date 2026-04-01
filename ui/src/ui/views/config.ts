@@ -1,7 +1,11 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { icons } from "../icons.ts";
 import type { ThemeTransitionContext } from "../theme-transition.ts";
-import type { ThemeMode, ThemeName } from "../theme.ts";
+import {
+  THEME_OPTIONS as REGISTERED_THEME_OPTIONS,
+  type ThemeMode,
+  type ThemeName,
+} from "../theme.ts";
 import type { ConfigUiHints } from "../types.ts";
 import {
   countSensitiveConfigValues,
@@ -507,11 +511,21 @@ function renderDiffValue(path: string, value: unknown, _uiHints: ConfigUiHints):
 }
 
 type ThemeOption = { id: ThemeName; label: string; description: string; icon: TemplateResult };
-const THEME_OPTIONS: ThemeOption[] = [
-  { id: "claw", label: "Claw", description: "Chroma family", icon: icons.zap },
-  { id: "knot", label: "Knot", description: "Knot family", icon: icons.link },
-  { id: "dash", label: "Dash", description: "Field family", icon: icons.barChart },
-];
+const THEME_OPTIONS: ThemeOption[] = REGISTERED_THEME_OPTIONS.map((option) => ({
+  id: option.id,
+  label: option.label,
+  description: option.description,
+  icon:
+    option.id === "knot"
+      ? icons.link
+      : option.id === "dash"
+        ? icons.barChart
+        : option.id === "paper"
+          ? icons.fileText
+          : option.id === "contrast"
+            ? icons.circle
+            : icons.zap,
+}));
 
 function renderAppearanceSection(props: ConfigProps) {
   const MODE_OPTIONS: Array<{

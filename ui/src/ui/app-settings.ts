@@ -25,12 +25,19 @@ import { loadSkills } from "./controllers/skills.ts";
 import { loadUsage } from "./controllers/usage.ts";
 import {
   inferBasePathFromPathname,
+  isTabVisible,
   normalizeBasePath,
   normalizePath,
   pathForTab,
   tabFromPath,
   type Tab,
 } from "./navigation.ts";
+import {
+  DEFAULT_UI_DENSITY,
+  DEFAULT_UI_FONT_SCALE,
+  DEFAULT_UI_MODE,
+  DEFAULT_UI_MOTION,
+} from "./preferences.ts";
 import { saveSettings, type UiSettings } from "./storage.ts";
 import { startThemeTransition, type ThemeTransitionContext } from "./theme-transition.ts";
 import { resolveTheme, type ResolvedTheme, type ThemeMode, type ThemeName } from "./theme.ts";
@@ -67,10 +74,15 @@ export function applySettings(host: SettingsHost, next: UiSettings) {
   };
   host.settings = normalized;
   saveSettings(normalized);
+  applyUiPreferences(normalized);
   if (next.theme !== host.theme || next.themeMode !== host.themeMode) {
     host.theme = next.theme;
     host.themeMode = next.themeMode;
     applyResolvedTheme(host, resolveTheme(next.theme, next.themeMode));
+  }
+  if (!isTabVisible(host.tab, normalized.uiMode ?? DEFAULT_UI_MODE)) {
+    host.tab = "overview";
+    syncUrlWithTab(host, "overview", true);
   }
   host.applySessionKey = host.settings.lastActiveSessionKey;
 }
@@ -303,6 +315,7 @@ export function syncThemeWithSettings(host: SettingsHost) {
   host.theme = host.settings.theme ?? "claw";
   host.themeMode = host.settings.themeMode ?? "system";
   applyResolvedTheme(host, resolveTheme(host.theme, host.themeMode));
+  applyUiPreferences(host.settings);
   syncSystemThemeListener(host);
 }
 
@@ -325,6 +338,17 @@ export function applyResolvedTheme(host: SettingsHost, resolved: ResolvedTheme) 
   root.dataset.theme = resolved;
   root.dataset.themeMode = themeMode;
   root.style.colorScheme = themeMode;
+}
+
+function applyUiPreferences(settings: UiSettings) {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const root = document.documentElement;
+  root.dataset.uiMode = settings.uiMode ?? DEFAULT_UI_MODE;
+  root.dataset.uiDensity = settings.uiDensity ?? DEFAULT_UI_DENSITY;
+  root.dataset.motion = settings.motionLevel ?? DEFAULT_UI_MOTION;
+  root.dataset.fontScale = settings.fontScale ?? DEFAULT_UI_FONT_SCALE;
 }
 
 function syncSystemThemeListener(host: SettingsHost) {

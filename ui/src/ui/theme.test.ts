@@ -5,6 +5,8 @@ describe("resolveTheme", () => {
   it("resolves named theme families when mode is provided", () => {
     expect(resolveTheme("knot", "dark")).toBe("openknot");
     expect(resolveTheme("dash", "light")).toBe("dash-light");
+    expect(resolveTheme("paper", "light")).toBe("paper-light");
+    expect(resolveTheme("contrast", "dark")).toBe("contrast");
   });
 
   it("uses system preference when mode is system", () => {
@@ -30,6 +32,10 @@ describe("parseThemeSelection", () => {
     });
     expect(parseThemeSelection("fieldmanual", undefined)).toEqual({
       theme: "dash",
+      mode: "dark",
+    });
+    expect(parseThemeSelection("paper", undefined)).toEqual({
+      theme: "paper",
       mode: "dark",
     });
   });

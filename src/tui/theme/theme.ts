@@ -12,6 +12,28 @@ import { createSyntaxTheme } from "./syntax-theme.js";
 const DARK_TEXT = "#E8E3D5";
 const LIGHT_TEXT = "#1E1E1E";
 const XTERM_LEVELS = [0, 95, 135, 175, 215, 255] as const;
+const LIGHT_THEME_ALIASES = new Set([
+  "light",
+  "openknot-light",
+  "knot-light",
+  "dash-light",
+  "paper-light",
+  "contrast-light",
+]);
+const DARK_THEME_ALIASES = new Set([
+  "dark",
+  "claw",
+  "openknot",
+  "knot",
+  "dash",
+  "paper",
+  "contrast",
+]);
+
+function getExplicitThemeSelection(): string | null {
+  const explicit = process.env.OPENCLAW_THEME?.trim().toLowerCase();
+  return explicit ? explicit : null;
+}
 
 function channelToSrgb(value: number): number {
   const normalized = value / 255;
@@ -46,11 +68,11 @@ function pickHigherContrastText(r: number, g: number, b: number): boolean {
 }
 
 function isLightBackground(): boolean {
-  const explicit = process.env.OPENCLAW_THEME?.toLowerCase();
-  if (explicit === "light") {
+  const explicit = getExplicitThemeSelection();
+  if (explicit && LIGHT_THEME_ALIASES.has(explicit)) {
     return true;
   }
-  if (explicit === "dark") {
+  if (explicit && DARK_THEME_ALIASES.has(explicit)) {
     return false;
   }
 
@@ -126,7 +148,207 @@ export const lightPalette = {
   success: "#047857",
 } as const;
 
-export const palette = lightMode ? lightPalette : darkPalette;
+export const openKnotDarkPalette = {
+  ...darkPalette,
+  accent: "#14B8A6",
+  accentSoft: "#2DD4BF",
+  border: "#28555A",
+  userBg: "#143236",
+  userText: "#E7FFFB",
+  systemText: "#9DC2BF",
+  toolPendingBg: "#10292B",
+  toolTitle: "#2DD4BF",
+  toolOutput: "#D7F8F4",
+  quote: "#7DD3FC",
+  quoteBorder: "#2F6F78",
+  code: "#5EEAD4",
+  codeBlock: "#0F2023",
+  codeBorder: "#28555A",
+  link: "#5EEAD4",
+  success: "#5EEAD4",
+} as const;
+
+export const openKnotLightPalette = {
+  ...lightPalette,
+  accent: "#0D9488",
+  accentSoft: "#0F766E",
+  border: "#7FAFAD",
+  userBg: "#E7F8F6",
+  userText: "#103B39",
+  systemText: "#456D6A",
+  toolPendingBg: "#ECFEFB",
+  toolTitle: "#0D9488",
+  toolOutput: "#134E4A",
+  quote: "#0F766E",
+  quoteBorder: "#0D9488",
+  code: "#0F766E",
+  codeBlock: "#F4FFFD",
+  codeBorder: "#7FAFAD",
+  link: "#0F766E",
+  success: "#0F766E",
+} as const;
+
+export const dashDarkPalette = {
+  ...darkPalette,
+  accent: "#3B82F6",
+  accentSoft: "#60A5FA",
+  border: "#334155",
+  userBg: "#172554",
+  userText: "#E0EAFF",
+  systemText: "#A7B6D4",
+  toolPendingBg: "#111C34",
+  toolTitle: "#60A5FA",
+  toolOutput: "#DBEAFE",
+  quote: "#93C5FD",
+  quoteBorder: "#3B82F6",
+  code: "#93C5FD",
+  codeBlock: "#0F172A",
+  codeBorder: "#334155",
+  link: "#60A5FA",
+  success: "#86EFAC",
+} as const;
+
+export const dashLightPalette = {
+  ...lightPalette,
+  accent: "#2563EB",
+  accentSoft: "#1D4ED8",
+  border: "#6B7A99",
+  userBg: "#EFF6FF",
+  userText: "#172554",
+  systemText: "#475569",
+  toolTitle: "#2563EB",
+  toolOutput: "#1E3A8A",
+  quote: "#2563EB",
+  quoteBorder: "#1D4ED8",
+  code: "#1D4ED8",
+  codeBlock: "#F8FAFC",
+  codeBorder: "#2563EB",
+  link: "#1D4ED8",
+} as const;
+
+export const paperDarkPalette = {
+  ...darkPalette,
+  text: "#E8DED0",
+  dim: "#A08E7D",
+  accent: "#F59E0B",
+  accentSoft: "#FBBF24",
+  border: "#554437",
+  userBg: "#2B211B",
+  userText: "#FFF8EF",
+  systemText: "#C7B9A8",
+  toolPendingBg: "#211914",
+  toolSuccessBg: "#1D2918",
+  toolErrorBg: "#301A1F",
+  toolTitle: "#F59E0B",
+  toolOutput: "#E8DED0",
+  quote: "#60A5FA",
+  quoteBorder: "#4C76B8",
+  code: "#FBBF24",
+  codeBlock: "#171310",
+  codeBorder: "#554437",
+  link: "#84CC16",
+  error: "#FB7185",
+  success: "#84CC16",
+} as const;
+
+export const paperLightPalette = {
+  ...lightPalette,
+  text: "#463529",
+  dim: "#8A7566",
+  accent: "#9A3412",
+  accentSoft: "#C2410C",
+  border: "#BDA78B",
+  userBg: "#EFE5D6",
+  userText: "#23170F",
+  systemText: "#6A5749",
+  toolPendingBg: "#FFF7ED",
+  toolSuccessBg: "#F7FEE7",
+  toolErrorBg: "#FFF1F2",
+  toolTitle: "#9A3412",
+  toolOutput: "#463529",
+  quote: "#4338CA",
+  quoteBorder: "#4338CA",
+  code: "#9A3412",
+  codeBlock: "#FFF8EF",
+  codeBorder: "#BDA78B",
+  link: "#4338CA",
+  error: "#BE123C",
+  success: "#4D7C0F",
+} as const;
+
+export const contrastDarkPalette = {
+  ...darkPalette,
+  text: "#F8F8FB",
+  dim: "#C0C3CE",
+  accent: "#FACC15",
+  accentSoft: "#FDE047",
+  border: "#FFFFFF",
+  userBg: "#0D0D10",
+  userText: "#FFFFFF",
+  systemText: "#D4D7E1",
+  toolPendingBg: "#101013",
+  toolSuccessBg: "#0E1E13",
+  toolErrorBg: "#251115",
+  toolTitle: "#FACC15",
+  toolOutput: "#FFFFFF",
+  quote: "#22D3EE",
+  quoteBorder: "#FACC15",
+  code: "#FACC15",
+  codeBlock: "#050506",
+  codeBorder: "#FFFFFF",
+  link: "#22D3EE",
+  error: "#FB7185",
+  success: "#4ADE80",
+} as const;
+
+export const contrastLightPalette = {
+  ...lightPalette,
+  text: "#111114",
+  dim: "#3F3F46",
+  accent: "#2563EB",
+  accentSoft: "#1D4ED8",
+  border: "#09090B",
+  userBg: "#F4F4F5",
+  userText: "#000000",
+  systemText: "#27272A",
+  toolTitle: "#09090B",
+  toolOutput: "#111114",
+  quote: "#0F766E",
+  quoteBorder: "#2563EB",
+  code: "#111114",
+  codeBlock: "#FFFFFF",
+  codeBorder: "#09090B",
+  link: "#2563EB",
+  error: "#E11D48",
+  success: "#0F766E",
+} as const;
+
+function resolvePalette() {
+  switch (getExplicitThemeSelection()) {
+    case "openknot":
+    case "knot":
+      return openKnotDarkPalette;
+    case "openknot-light":
+    case "knot-light":
+      return openKnotLightPalette;
+    case "dash":
+      return dashDarkPalette;
+    case "dash-light":
+      return dashLightPalette;
+    case "paper":
+      return paperDarkPalette;
+    case "paper-light":
+      return paperLightPalette;
+    case "contrast":
+      return contrastDarkPalette;
+    case "contrast-light":
+      return contrastLightPalette;
+    default:
+      return lightMode ? lightPalette : darkPalette;
+  }
+}
+
+export const palette = resolvePalette();
 
 const fg = (hex: string) => (text: string) => chalk.hex(hex)(text);
 const bg = (hex: string) => (text: string) => chalk.bgHex(hex)(text);

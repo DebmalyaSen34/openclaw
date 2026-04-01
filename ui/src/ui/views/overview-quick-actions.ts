@@ -1,5 +1,4 @@
 import { html } from "lit";
-import { t } from "../../i18n/index.ts";
 import { icons } from "../icons.ts";
 
 export type OverviewQuickActionsProps = {
@@ -12,19 +11,27 @@ export function renderOverviewQuickActions(props: OverviewQuickActionsProps) {
     <section class="ov-quick-actions">
       <button class="btn ov-quick-action-btn" @click=${() => props.onNavigate("chat")}>
         <span class="nav-item__icon">${icons.messageSquare}</span>
-        ${t("overview.quickActions.newSession")}
+        Jump into chat
       </button>
-      <button class="btn ov-quick-action-btn" @click=${() => props.onNavigate("cron")}>
-        <span class="nav-item__icon">${icons.zap}</span>
-        ${t("overview.quickActions.automation")}
-      </button>
-      <button class="btn ov-quick-action-btn" @click=${() => props.onRefresh()}>
-        <span class="nav-item__icon">${icons.loader}</span>
-        ${t("overview.quickActions.refreshAll")}
+      <button class="btn ov-quick-action-btn" @click=${() => props.onNavigate("channels")}>
+        <span class="nav-item__icon">${icons.link}</span>
+        Connect channels
       </button>
       <button class="btn ov-quick-action-btn" @click=${() => props.onNavigate("sessions")}>
         <span class="nav-item__icon">${icons.monitor}</span>
-        ${t("overview.quickActions.terminal")}
+        Resume sessions
+      </button>
+      <button class="btn ov-quick-action-btn" @click=${() => props.onNavigate("appearance")}>
+        <span class="nav-item__icon">${icons.spark}</span>
+        Style the dashboard
+      </button>
+      <button class="btn ov-quick-action-btn" @click=${() => props.onNavigate("cron")}>
+        <span class="nav-item__icon">${icons.zap}</span>
+        Automations
+      </button>
+      <button class="btn ov-quick-action-btn" @click=${() => props.onRefresh()}>
+        <span class="nav-item__icon">${icons.loader}</span>
+        Refresh everything
       </button>
     </section>
   `;
